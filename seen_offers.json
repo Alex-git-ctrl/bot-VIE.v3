@@ -203,6 +203,7 @@
     "bnp_v-i-e-transportation-capital-markets-analyst-athenes-h-f",
     "bnp_vie-actuaire-pricing-motor-santiago-h-f",
     "bnp_vie-actuariat-modelisation-et-suivi-du-risque-istanbul-h-f",
+    "bnp_vie-alm-treasury-plm-apac-officer-hong-kong-h-f",
     "bnp_vie-analyst-change-solutions-new-jersey-h-f",
     "bnp_vie-analyst-strategy-development-data-lisbonne-h-f",
     "bnp_vie-analyste-credits-professionnel-de-l-immobilier-luxembourg-h-f",
@@ -296,19 +297,19 @@
     "sg_26000NYD",
     "sg_26000NZB"
   ],
-  "last_updated": "2026-11-30T03:44:32.710576+00:00",
-  "last_banks_check": "2026-11-30T03:44:16+00:00",
+  "last_updated": "2026-11-30T14:32:41.258876+00:00",
+  "last_banks_check": "2026-11-30T14:32:22+00:00",
   "source_health": {
     "Business France": {
       "last_ok": "2026-10-21T04:29:30+00:00",
       "last_count": 18,
       "failing_since": "2026-10-21T09:31:46+00:00",
-      "failed_checks": 166,
+      "failed_checks": 167,
       "alerted": true,
       "last_error": "aucune offre récupérée, ni via Chromium ni via requests"
     },
     "Société Générale": {
-      "last_ok": "2026-11-30T03:44:16+00:00",
+      "last_ok": "2026-11-30T14:32:22+00:00",
       "last_count": 18,
       "failing_since": null,
       "failed_checks": 0,
@@ -316,16 +317,16 @@
       "last_error": null
     },
     "BNP Paribas": {
-      "last_ok": "2026-11-30T03:44:16+00:00",
-      "last_count": 1,
+      "last_ok": "2026-11-30T14:32:22+00:00",
+      "last_count": 2,
       "failing_since": null,
       "failed_checks": 0,
       "alerted": false,
       "last_error": null
     },
     "Natixis": {
-      "last_ok": "2026-11-30T03:44:16+00:00",
-      "last_count": 7,
+      "last_ok": "2026-11-30T14:32:22+00:00",
+      "last_count": 8,
       "failing_since": null,
       "failed_checks": 0,
       "alerted": false,
