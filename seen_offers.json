@@ -275,6 +275,7 @@
     "sg_26000LI7",
     "sg_26000LI9",
     "sg_26000LJK",
+    "sg_26000LJR",
     "sg_26000LNF",
     "sg_26000LNO",
     "sg_26000LOM",
@@ -317,26 +318,27 @@
     "sg_26000NZV",
     "sg_26000O04",
     "sg_26000O1P",
+    "sg_26000O1S",
     "sg_26000O2B",
     "sg_26000O2K",
     "sg_26000O3I",
     "sg_26000O4B",
     "sg_26000O5N"
   ],
-  "last_updated": "2026-12-17T08:55:42.018655+00:00",
-  "last_banks_check": "2026-12-17T08:55:07+00:00",
+  "last_updated": "2026-12-17T15:43:44.566773+00:00",
+  "last_banks_check": "2026-12-17T15:42:59+00:00",
   "source_health": {
     "Business France": {
       "last_ok": "2026-10-21T04:29:30+00:00",
       "last_count": 18,
       "failing_since": "2026-10-21T09:31:46+00:00",
-      "failed_checks": 200,
+      "failed_checks": 201,
       "alerted": true,
       "last_error": "aucune offre récupérée, ni via Chromium ni via requests"
     },
     "Société Générale": {
-      "last_ok": "2026-12-17T08:55:07+00:00",
-      "last_count": 10,
+      "last_ok": "2026-12-17T15:42:59+00:00",
+      "last_count": 14,
       "failing_since": null,
       "failed_checks": 0,
       "alerted": false,
@@ -345,16 +347,16 @@
     "BNP Paribas": {
       "last_ok": "2026-12-17T08:55:07+00:00",
       "last_count": 14,
-      "failing_since": null,
-      "failed_checks": 0,
+      "failing_since": "2026-12-17T15:42:59+00:00",
+      "failed_checks": 1,
       "alerted": false,
-      "last_error": null
+      "last_error": "liste VIE page 1 → HTTP 403"
     },
     "Natixis": {
       "last_ok": "2026-12-17T02:44:29+00:00",
       "last_count": 9,
       "failing_since": "2026-12-17T08:55:07+00:00",
-      "failed_checks": 1,
+      "failed_checks": 2,
       "alerted": false,
       "last_error": "405 Client Error: Not Allowed for url: https://recrutement.natixis.com/app/wp-json/bpce/v1/search/jobs/"
     }
