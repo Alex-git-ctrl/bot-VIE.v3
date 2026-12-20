@@ -327,19 +327,19 @@
     "sg_26000O6G",
     "sg_26000OBR"
   ],
-  "last_updated": "2026-12-20T00:05:23.158683+00:00",
-  "last_banks_check": "2026-12-20T00:04:50+00:00",
+  "last_updated": "2026-12-20T04:45:12.274384+00:00",
+  "last_banks_check": "2026-12-20T04:44:57+00:00",
   "source_health": {
     "Business France": {
       "last_ok": "2026-10-21T04:29:30+00:00",
       "last_count": 18,
       "failing_since": "2026-10-21T09:31:46+00:00",
-      "failed_checks": 214,
+      "failed_checks": 215,
       "alerted": true,
       "last_error": "aucune offre récupérée, ni via Chromium ni via requests"
     },
     "Société Générale": {
-      "last_ok": "2026-12-20T00:04:50+00:00",
+      "last_ok": "2026-12-20T04:44:57+00:00",
       "last_count": 16,
       "failing_since": null,
       "failed_checks": 0,
@@ -347,15 +347,15 @@
       "last_error": null
     },
     "BNP Paribas": {
-      "last_ok": "2026-12-19T21:43:27+00:00",
-      "last_count": 9,
-      "failing_since": "2026-12-20T00:04:50+00:00",
-      "failed_checks": 1,
+      "last_ok": "2026-12-20T04:44:57+00:00",
+      "last_count": 4,
+      "failing_since": null,
+      "failed_checks": 0,
       "alerted": false,
-      "last_error": "liste VIE page 1 → HTTP 403"
+      "last_error": null
     },
     "Natixis": {
-      "last_ok": "2026-12-20T00:04:50+00:00",
+      "last_ok": "2026-12-20T04:44:57+00:00",
       "last_count": 7,
       "failing_since": null,
       "failed_checks": 0,
