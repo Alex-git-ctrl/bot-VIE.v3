@@ -240,6 +240,7 @@
     "bnp_vie-transaction-control-monitoring-manager-francfort-h-f",
     "bnp_vie-us-loan-research-analyst-h-f",
     "bnp_vie-valuation-and-model-risk-analyst-tokyo-h-f-1",
+    "ntx_21107",
     "ntx_21327",
     "ntx_21777",
     "ntx_21831",
@@ -247,6 +248,7 @@
     "ntx_22279",
     "ntx_22301",
     "ntx_22359",
+    "ntx_22559",
     "ntx_22650",
     "ntx_22654",
     "ntx_WORKDAY_JR01204",
@@ -327,36 +329,36 @@
     "sg_26000O6G",
     "sg_26000OBR"
   ],
-  "last_updated": "2026-12-21T07:48:19.521454+00:00",
-  "last_banks_check": "2026-12-21T07:47:59+00:00",
+  "last_updated": "2026-12-21T17:15:47.354331+00:00",
+  "last_banks_check": "2026-12-21T17:15:25+00:00",
   "source_health": {
     "Business France": {
       "last_ok": "2026-10-21T04:29:30+00:00",
       "last_count": 18,
       "failing_since": "2026-10-21T09:31:46+00:00",
-      "failed_checks": 221,
+      "failed_checks": 222,
       "alerted": true,
       "last_error": "aucune offre récupérée, ni via Chromium ni via requests"
     },
     "Société Générale": {
-      "last_ok": "2026-12-21T07:47:59+00:00",
-      "last_count": 14,
+      "last_ok": "2026-12-21T17:15:25+00:00",
+      "last_count": 13,
       "failing_since": null,
       "failed_checks": 0,
       "alerted": false,
       "last_error": null
     },
     "BNP Paribas": {
-      "last_ok": "2026-12-21T07:47:59+00:00",
-      "last_count": 4,
+      "last_ok": "2026-12-21T17:15:25+00:00",
+      "last_count": 3,
       "failing_since": null,
       "failed_checks": 0,
       "alerted": false,
       "last_error": null
     },
     "Natixis": {
-      "last_ok": "2026-12-21T07:47:59+00:00",
-      "last_count": 7,
+      "last_ok": "2026-12-21T17:15:25+00:00",
+      "last_count": 9,
       "failing_since": null,
       "failed_checks": 0,
       "alerted": false,
