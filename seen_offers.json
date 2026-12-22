@@ -329,19 +329,19 @@
     "sg_26000O6G",
     "sg_26000OBR"
   ],
-  "last_updated": "2026-12-21T23:37:31.279133+00:00",
-  "last_banks_check": "2026-12-21T23:37:15+00:00",
+  "last_updated": "2026-12-22T04:08:52.179446+00:00",
+  "last_banks_check": "2026-12-22T04:08:28+00:00",
   "source_health": {
     "Business France": {
       "last_ok": "2026-10-21T04:29:30+00:00",
       "last_count": 18,
       "failing_since": "2026-10-21T09:31:46+00:00",
-      "failed_checks": 223,
+      "failed_checks": 224,
       "alerted": true,
       "last_error": "aucune offre récupérée, ni via Chromium ni via requests"
     },
     "Société Générale": {
-      "last_ok": "2026-12-21T23:37:15+00:00",
+      "last_ok": "2026-12-22T04:08:28+00:00",
       "last_count": 13,
       "failing_since": null,
       "failed_checks": 0,
@@ -349,7 +349,7 @@
       "last_error": null
     },
     "BNP Paribas": {
-      "last_ok": "2026-12-21T23:37:15+00:00",
+      "last_ok": "2026-12-22T04:08:28+00:00",
       "last_count": 3,
       "failing_since": null,
       "failed_checks": 0,
@@ -357,7 +357,7 @@
       "last_error": null
     },
     "Natixis": {
-      "last_ok": "2026-12-21T23:37:15+00:00",
+      "last_ok": "2026-12-22T04:08:28+00:00",
       "last_count": 9,
       "failing_since": null,
       "failed_checks": 0,
