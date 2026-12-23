@@ -3,6 +3,11 @@ on:
   schedule:
   - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Test sans envoi de mail ni mise à jour de seen_offers.json'
+        type: boolean
+        default: false
 
 jobs:
   run-bot:
@@ -20,10 +25,10 @@ jobs:
           python-version: '3.11'
 
       - name: Installer les dépendances
-        run: pip install requests beautifulsoup4 curl_cffi playwright tf-playwright-stealth
+        run: pip install requests beautifulsoup4 curl_cffi playwright
 
       - name: Installer Playwright Chromium
-        run: playwright install chromium
+        run: playwright install --with-deps chromium
 
       - name: Lancer le bot
         env:
@@ -33,9 +38,11 @@ jobs:
           # Les banques sont interrogées au plus une fois par heure ;
           # un lancement manuel les interroge toujours.
           FORCE_BANKS:    ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
+          DRY_RUN:        ${{ inputs.dry_run && '1' || '0' }}
         run: python vie_bot_v2.py
 
       - name: Sauvegarder seen_offers.json dans le repo
+        if: ${{ !inputs.dry_run }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"

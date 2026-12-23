@@ -6,8 +6,9 @@ Récupère les offres VIE depuis 4 sources et envoie un email uniquement
 lorsque de nouvelles offres apparaissent.
 
 Sources et méthodes :
-  • Business France  : API Civiweb, appelée depuis Chromium (Playwright) car
-                       l'API rejette les clients non-navigateur (empreinte TLS).
+  • Business France  : page de recherche ouverte dans Chromium (Playwright) ;
+                       le bot lit les offres que la page charge elle-même, car
+                       l'API n'accepte que les appels du site (depuis oct. 2026).
   • Société Générale : moteur de recherche interne « Quantum », appelé via le
                        proxy du site (get-token puis search-proxy.php) avec
                        curl_cffi pour imiter l'empreinte TLS de Chrome (Imperva).
@@ -32,7 +33,7 @@ Variables facultatives :
   FORCE_BANKS=1  -> interroge les banques même si elles l'ont été il y a moins d'une heure
 
 Dépendances :
-  pip install requests beautifulsoup4 curl_cffi playwright tf-playwright-stealth
+  pip install requests beautifulsoup4 curl_cffi playwright
   playwright install chromium
 """
 
@@ -58,13 +59,7 @@ try:
     PLAYWRIGHT_AVAILABLE = True
 except ImportError:
     PLAYWRIGHT_AVAILABLE = False
-    print("⚠️ Playwright non installé — Business France passera par requests.", file=sys.stderr)
-
-try:
-    from playwright_stealth import stealth_sync
-    STEALTH_AVAILABLE = True
-except ImportError:
-    STEALTH_AVAILABLE = False
+    print("⚠️ Playwright non installé — Business France sera ignoré.", file=sys.stderr)
 
 try:
     from curl_cffi import requests as curl_requests
@@ -79,8 +74,11 @@ except ImportError:
 
 # ── Configuration ──────────────────────────────────────────────────────────────
 
-# Business France
-BF_API_URL    = "https://civiweb-api-prd.azurewebsites.net/api/Offers/search"
+# Business France. Les filtres (Finance / Comptabilité / Gestion / Banque ;
+# Amériques + Asie-Pacifique) sont dans l'URL de recherche : la page les
+# transmet elle-même à l'API.
+BF_API_PATH   = "/api/Offers/search"      # repéré dans les réponses de la page
+BF_MAX_CLICKS = 40                         # « Voir plus d'offres » : 6 offres par clic
 BF_OFFER_BASE = "https://mon-vie-via.businessfrance.fr/offres"
 BF_SITE       = "https://mon-vie-via.businessfrance.fr"
 BF_SEARCH_URL = (
@@ -89,23 +87,6 @@ BF_SEARCH_URL = (
     "&geographicZones=3&geographicZones=4&teletravail=0&porteEnv=0"
 )
 BF_COLOR = "#1a3c6e"
-
-BF_PAYLOAD = {
-    "query": None,
-    "specializationsIds": ["19"],        # Finance / Comptabilité / Gestion / Banque
-    "geographicZones": ["2", "3", "4"],  # Amériques + Asie/Pacifique
-    "teletravail": ["0"],
-    "porteEnv": ["0"],
-    "activitySectorId": [],
-    "missionsTypesIds": [],
-    "missionsDurations": [],
-    "countriesIds": [],
-    "studiesLevelId": [],
-    "companiesSizes": [],
-    "entreprisesIds": [0],
-    "missionStartDate": None,
-    "limit": 20,
-}
 
 # Société Générale — moteur de recherche « Quantum » appelé via le proxy du site.
 # Les noms de champs viennent de themes/custom/sg_careers/js/quantum/global-quantum.js
@@ -161,9 +142,11 @@ BANKS_MIN_INTERVAL = timedelta(minutes=55)
 
 # Alerte quand une source ne renvoie plus aucune offre (ou plante) depuis au
 # moins HEALTH_ALERT_HOURS ET sur au moins HEALTH_ALERT_MIN_CHECKS passages
-# d'affilée. Une seule alerte par panne, puis un mail quand la source revient.
+# d'affilée. Rappel tous les HEALTH_REMIND_DAYS jours tant que la panne dure,
+# puis un mail quand la source revient.
 HEALTH_ALERT_HOURS      = 6
 HEALTH_ALERT_MIN_CHECKS = 3
+HEALTH_REMIND_DAYS      = 7    # rappel tant que la panne dure
 
 DRY_RUN     = os.environ.get("DRY_RUN", "") == "1"
 FORCE_BANKS = os.environ.get("FORCE_BANKS", "") == "1"
@@ -206,21 +189,6 @@ HTTP_HEADERS = {
     "Sec-Fetch-Mode": "navigate",
     "Sec-Fetch-Site": "none",
     "Sec-Fetch-User": "?1",
-}
-
-# L'API Business France renvoie 401 quand la requête ne ressemble pas à un appel
-# XHR émis par le site lui-même. Ces en-têtes reproduisent ceux du navigateur.
-BF_HEADERS = {
-    "User-Agent": USER_AGENT,
-    "Accept": "application/json, text/plain, */*",
-    "Accept-Language": "fr-FR,fr;q=0.9,en-US;q=0.8,en;q=0.7",
-    "Content-Type": "application/json",
-    "Origin": BF_SITE,
-    "Referer": BF_SITE + "/",
-    "Sec-Fetch-Dest": "empty",
-    "Sec-Fetch-Mode": "cors",
-    "Sec-Fetch-Site": "cross-site",
-    "Connection": "keep-alive",
 }
 
 JSON_HEADERS = {
@@ -374,190 +342,85 @@ def unique_by_uid(offers) -> list:
 
 # ── Source 1 : Business France ─────────────────────────────────────────────────
 
-def _bf_session() -> requests.Session:
+def fetch_bf_all() -> list:
     """
-    Session pré-chauffée : on visite d'abord le site pour récupérer les cookies
-    éventuels, ce qui rend l'appel API indiscernable d'un appel navigateur.
-    """
-    s = requests.Session()
-    s.headers.update(BF_HEADERS)
-    try:
-        s.get(BF_SEARCH_URL, headers=HTTP_HEADERS, timeout=20)
-    except requests.RequestException as exc:
-        log(f"   [BF warn] préchauffage session impossible : {exc}")
-    return s
-
-
-def fetch_bf_via_playwright():
-    """
-    MÉTHODE PRINCIPALE.
-
-    L'API Business France renvoie 401 aux requêtes émises par `requests` (et par
-    curl_cffi depuis GitHub Actions), même avec des en-têtes parfaits : le
-    pare-feu identifie la bibliothèque cliente à son empreinte TLS.
-
-    Solution : ouvrir la page de recherche dans Chromium, puis exécuter le
-    `fetch()` DEPUIS la page. La requête part alors du vrai navigateur, avec sa
-    vraie empreinte TLS, ses vrais cookies et le bon Origin.
+    Ouvre la page de recherche dans Chromium et lit les offres que la page
+    charge elle-même (réponses de /api/Offers/search). Le bot n'appelle plus
+    l'API directement : depuis octobre 2026, elle n'accepte que les appels du
+    site. La page affiche 6 offres à la fois ; on clique sur « Voir plus
+    d'offres » jusqu'à avoir tout le total annoncé par l'API.
     """
     if not PLAYWRIGHT_AVAILABLE:
-        log("   [BF] Playwright absent — repli sur requests.")
-        return None
+        raise RuntimeError("Playwright absent : la page Business France exige Chromium")
 
-    all_offers = []
+    offers, total = {}, {"count": None}
+    api_errors = []
 
-    try:
-        with sync_playwright() as pw:
-            browser = pw.chromium.launch(
-                headless=True,
-                args=["--disable-blink-features=AutomationControlled"],
-            )
-            ctx = browser.new_context(
-                user_agent=USER_AGENT,
-                locale="fr-FR",
-                timezone_id="Europe/Paris",
+    def on_response(resp):
+        if BF_API_PATH not in resp.url or resp.request.method != "POST":
+            return
+        if resp.status != 200:
+            api_errors.append(f"API offres → HTTP {resp.status}")
+            return
+        try:
+            data = resp.json()
+        except Exception as exc:
+            api_errors.append(f"réponse API illisible : {exc}")
+            return
+        total["count"] = data.get("count", total["count"])
+        for o in data.get("result") or []:
+            if isinstance(o, dict) and o.get("id") is not None:
+                offers.setdefault(str(o["id"]), o)
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        try:
+            page = browser.new_page(
+                user_agent=USER_AGENT, locale="fr-FR", timezone_id="Europe/Paris",
                 viewport={"width": 1440, "height": 900},
             )
-            page = ctx.new_page()
-
-            if STEALTH_AVAILABLE:
-                stealth_sync(page)
-
+            page.on("response", on_response)
             log("   Ouverture de la page de recherche…")
-            page.goto(BF_SEARCH_URL, wait_until="domcontentloaded", timeout=60_000)
-            page.wait_for_timeout(4_000)
+            page.goto(BF_SEARCH_URL, wait_until="networkidle", timeout=90_000)
 
-            # Bannière cookies éventuelle
-            for sel in (
-                "button:has-text('Tout accepter')",
-                "button:has-text('Accepter')",
-                "#onetrust-accept-btn-handler",
-                "button:has-text('Accept all')",
-            ):
+            # Bannière cookies (Didomi) : elle recouvre le bouton « Voir plus ».
+            for sel in ("#didomi-notice-disagree-button", "#didomi-notice-agree-button"):
                 try:
-                    btn = page.wait_for_selector(sel, timeout=2_500)
-                    if btn:
-                        btn.click()
-                        log("   Bannière cookies acceptée.")
-                        page.wait_for_timeout(1_500)
-                        break
+                    page.click(sel, timeout=5_000)
+                    page.wait_for_timeout(800)
+                    log("   Bannière cookies fermée.")
+                    break
                 except Exception:
                     continue
 
-            js = """
-            async ({ url, payload }) => {
-              const r = await fetch(url, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload),
-              });
-              const text = await r.text();
-              return { status: r.status, text };
-            }
-            """
-
-            skip = 0
-            while True:
-                res = page.evaluate(
-                    js,
-                    {"url": BF_API_URL, "payload": {**BF_PAYLOAD, "skip": skip}},
-                )
-                status = res.get("status")
-
-                if status != 200:
-                    log(
-                        f"   [BF playwright] skip={skip} → statut {status} : "
-                        f"{str(res.get('text'))[:200]}"
-                    )
-                    break
-
-                try:
-                    data = json.loads(res["text"])
-                except (json.JSONDecodeError, TypeError) as exc:
-                    log(f"   [BF playwright] JSON illisible : {exc}")
-                    break
-
-                total   = data.get("count", 0)
-                results = data.get("result", [])
-
-                known = {str(o.get("id")) for o in all_offers if o.get("id") is not None}
-                for o in results:
-                    if o.get("id") is not None and str(o["id"]) not in known:
-                        all_offers.append(o)
-
-                if len(all_offers) >= total or len(results) < BF_PAYLOAD["limit"]:
-                    break
-
-                skip += BF_PAYLOAD["limit"]
-                page.wait_for_timeout(400)
-
+            more = page.locator("button, a").filter(
+                has_text=re.compile(r"voir plus d.offres", re.I)
+            )
+            try:
+                for _ in range(BF_MAX_CLICKS):
+                    if total["count"] is not None and len(offers) >= total["count"]:
+                        break
+                    if more.count() == 0 or not more.first.is_visible():
+                        break
+                    before = len(offers)
+                    more.first.click(timeout=15_000)
+                    page.wait_for_load_state("networkidle", timeout=30_000)
+                    page.wait_for_timeout(500)
+                    if len(offers) == before:
+                        break
+            except Exception as exc:
+                # On garde les offres déjà lues ; l'écart est signalé plus bas.
+                log(f"   ⚠️ « Voir plus d'offres » a échoué : {str(exc).splitlines()[0]}")
+        finally:
             browser.close()
 
-    except Exception as exc:
-        log(f"   [BF playwright erreur] {exc}")
-        return all_offers or None
-
-    if all_offers:
-        log(f"   ✅ {len(all_offers)} offres récupérées via Chromium.")
-    return all_offers or None
-
-
-def fetch_bf_via_requests():
-    """Repli : appel direct avec requests (échoue si le WAF filtre l'empreinte TLS)."""
-    all_offers, skip = [], 0
-    session = _bf_session()
-
-    while True:
-        resp = None
-        # 3 tentatives : l'API renvoie parfois un 401/403 transitoire.
-        for attempt in range(3):
-            try:
-                resp = session.post(
-                    BF_API_URL,
-                    json={**BF_PAYLOAD, "skip": skip},
-                    timeout=30,
-                )
-                if resp.status_code in (401, 403, 429) and attempt < 2:
-                    log(f"   [BF retry {attempt + 1}/3] statut {resp.status_code} sur skip={skip}")
-                    time.sleep(3 * (attempt + 1))
-                    continue
-                resp.raise_for_status()
-                break
-            except requests.RequestException as exc:
-                if attempt == 2:
-                    log(f"[BF erreur skip={skip}] {exc}")
-                    return all_offers
-                time.sleep(3 * (attempt + 1))
-        else:
-            return all_offers
-
-        if resp is None:
-            return all_offers
-
-        data    = resp.json()
-        total   = data.get("count", 0)
-        results = data.get("result", [])
-
-        seen = {str(o.get("id")) for o in all_offers if o.get("id") is not None}
-        for o in results:
-            if o.get("id") is not None and str(o["id"]) not in seen:
-                all_offers.append(o)
-
-        if len(all_offers) >= total or len(results) < BF_PAYLOAD["limit"]:
-            break
-
-        skip += BF_PAYLOAD["limit"]
-
-    return all_offers
-
-
-def fetch_bf_all():
-    """Chromium d'abord (contourne le filtrage TLS), requests en repli."""
-    offers = fetch_bf_via_playwright()
-    if offers:
-        return offers
-    log("   Repli sur requests…")
-    return fetch_bf_via_requests()
+    if not offers:
+        detail = api_errors[-1] if api_errors else "la page n'a chargé aucune offre"
+        raise RuntimeError(f"aucune offre récupérée ({detail})")
+    if total["count"] is not None and len(offers) < total["count"]:
+        log(f"   ⚠️ {len(offers)} offres lues sur {total['count']} annoncées.")
+    log(f"   ✅ {len(offers)} offres récupérées via Chromium.")
+    return list(offers.values())
 
 
 def fmt_bf_offer(offer: dict) -> dict:
@@ -596,19 +459,7 @@ def get_bf_new(seen_ids: set):
     """
     log("📡 Business France…")
     try:
-        all_offers = fetch_bf_all()
-        log(f"   {len(all_offers)} offres récupérées.")
-
-        if not all_offers:
-            if PLAYWRIGHT_AVAILABLE:
-                log(
-                    "   ⚠️ Aucune offre récupérée, y compris via Chromium. "
-                    "Le blocage est alors basé sur l'adresse IP du runner GitHub "
-                    "Actions : il faut héberger le bot ailleurs."
-                )
-                return [], [], "aucune offre récupérée, ni via Chromium ni via requests"
-            log("   ⚠️ Aucune offre : l'API Business France exige Chromium (Playwright).")
-            return [], [], "Playwright absent : l'API Business France exige Chromium"
+        all_offers = retry(fetch_bf_all, "BF", attempts=2)
 
         cutoff = lookback_cutoff()
         recent = [
@@ -932,7 +783,7 @@ def update_health(health: dict, name: str, online: int, error, now: datetime):
             event = {"kind": "recovered", "source": name, "online": online,
                      "failing_since": h.get("failing_since")}
         h.update(last_ok=to_iso(now), last_count=online, failing_since=None,
-                 failed_checks=0, alerted=False, last_error=None)
+                 failed_checks=0, alerted=False, last_error=None, last_alert=None)
         return event
 
     h["failed_checks"] = h.get("failed_checks", 0) + 1
@@ -943,13 +794,26 @@ def update_health(health: dict, name: str, online: int, error, now: datetime):
     log(f"   ⚠️ {name} : {h['last_error']} — {h['failed_checks']} passage(s) d'affilée "
         f"sans offre, depuis le {fmt_dt(h['failing_since'])}")
 
+    event = {"kind": "down", "source": name, "error": h["last_error"],
+             "failing_since": h["failing_since"], "failed_checks": h["failed_checks"],
+             "last_ok": h.get("last_ok"), "last_count": h.get("last_count"),
+             "reminder": False}
+
     if (not h.get("alerted")
             and h["failed_checks"] >= HEALTH_ALERT_MIN_CHECKS
             and now - since >= timedelta(hours=HEALTH_ALERT_HOURS)):
         h["alerted"] = True
-        return {"kind": "down", "source": name, "error": h["last_error"],
-                "failing_since": h["failing_since"], "failed_checks": h["failed_checks"],
-                "last_ok": h.get("last_ok"), "last_count": h.get("last_count")}
+        h["last_alert"] = to_iso(now)
+        return event
+
+    # Panne toujours en cours : rappel tous les HEALTH_REMIND_DAYS jours, pour
+    # qu'une seule alerte manquée ne laisse pas la source muette des semaines.
+    if h.get("alerted"):
+        last_alert = from_iso(h.get("last_alert")) or since
+        if now - last_alert >= timedelta(days=HEALTH_REMIND_DAYS):
+            h["last_alert"] = to_iso(now)
+            event["reminder"] = True
+            return event
     return None
 
 
@@ -1116,7 +980,8 @@ def alert_subject(events: list) -> str:
     parts = []
     if down:
         verb = "ne renvoie" if len(down) == 1 else "ne renvoient"
-        parts.append(f"⚠️ Bot VIE : {', '.join(down)} {verb} plus d'offres")
+        tag = " (rappel)" if all(e.get("reminder") for e in events if e["kind"] == "down") else ""
+        parts.append(f"⚠️ Bot VIE{tag} : {', '.join(down)} {verb} plus d'offres")
     if back:
         verb = "fonctionne" if len(back) == 1 else "fonctionnent"
         parts.append(f"✅ {'Bot VIE : ' if not down else ''}{', '.join(back)} {verb} à nouveau")
@@ -1131,6 +996,8 @@ def build_alert_html(events: list) -> str:
         if ev["kind"] == "down":
             bg, border = "#fff7ed", "#f59e0b"
             title = f"⚠️ {ev['source']} : aucune offre récupérée depuis le {fmt_dt(ev['failing_since'])}"
+            if ev.get("reminder"):
+                title = f"⚠️ Rappel, {ev['source']} est toujours en panne : aucune offre depuis le {fmt_dt(ev['failing_since'])}"
             last_ok = fmt_dt(ev.get("last_ok")) if ev.get("last_ok") else "aucun depuis la mise en place de l'alerte"
             if ev.get("last_count"):
                 last_ok += f" ({ev['last_count']} offres en ligne)"
